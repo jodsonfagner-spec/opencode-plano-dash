@@ -9,7 +9,7 @@ Dashboard lateral de planejamento para o **OpenCode Desktop**: um painel na regi
 - **Etapas do plano visíveis** — o agente escreve `.opencode/plano.json` no workspace (via skill `dashcode` ou comando `/dashcode`) e o painel lê e vigia o arquivo em tempo real;
 - **Barra de progresso** (`feitas/total`) com ✓ concluída, ▶ atual e ○ pendente;
 - **Avanço com um clique** — botão *Concluir etapa e avançar*: marca a etapa e avisa o agente (`POST /api/session/{id}/prompt`) para continuar da próxima;
-- **Avanço automático** (toggle no painel) — quando o agente encerra uma etapa com o marcador `[Plano] Etapa concluída pelo agente: "<título>"`, o painel detecta o fim do turno, confere que não há pendências e avança sozinho;
+- **Avanço automático** (toggle no painel) — quando o agente marca `"concluida": true` na etapa do `plano.json` (e/ou encerra o turno com o marcador `[Plano] Etapa concluída pelo agente: "<título>"`), o painel avança sozinho, pausando enquanto houver escolha/permissão pendente;
 - **Escolhas do usuário no painel** — forms pendentes (`GET /api/session/{id}/form`) viram botões de opção, Sim/Não, multiselect ou campo de texto, respondidos com `POST .../form/{id}/reply`;
 - **Permissões pendentes** — *Permitir uma vez / Sempre permitir / Negar* direto no painel (`POST .../permission/{id}/reply`);
 - **Etapas manuais** como fallback: sem `plano.json`, você digita as etapas no próprio painel.
@@ -80,7 +80,7 @@ O progresso **não** fica no arquivo (é controlado pelo plugin, por sessão) �
 - Plugin GUI (`plugin.defineWindow`, CommonJS) que registra um painel na região lateral (`ctx.AddPanel`) e o comando `/plano`;
 - Etapas lidas de `.opencode/plano.json` com `Workspace.ReadFileAsync` + `Workspace.FileChanged`;
 - Progresso e etapas manuais em `Store.SessionValue` (por sessão); toggle de avanço automático incluso;
-- Atualizações ao vivo via `Server.OnEvent("session.")`: novas escolhas/permissões aparecem no painel; a transição ocupado→livre dispara a verificação do marcador de conclusão para o avanço automático;
+- Atualizações ao vivo via `Server.OnEvent("session.")`: novas escolhas/permissões aparecem no painel; a transição ocupado→livre dispara a verificação do marcador de conclusão (mensagens recentes via `GET .../message?order=desc&type=assistant`) para o avanço automático, que também sincroniza etapas marcadas com `"concluida": true` no `plano.json`;
 - Capacidade declarada: `server-write` (apenas) — para os `POST` de prompt/respostas à API do servidor local.
 
 ## Limitações conhecidas

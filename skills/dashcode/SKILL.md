@@ -52,9 +52,12 @@ JSON válido, somente isto (sem comentários):
    novas etapas e peça para ele resetar com "Voltar uma etapa"/limpar, ou
    apenas siga a nova lista.
 8. **Avanço automático** (toggle no painel): ao concluir DE VERDADE uma
-   etapa, termine o turno com a linha exata
-   `[Plano] Etapa concluída pelo agente: "<título exato da etapa>"` — com o
-   toggle ligado, o painel avança sozinho e pede a próxima etapa. Sem a
-   linha, nada avança automaticamente. Nunca repita o marcador quando foi o
-   usuário quem clicou em avançar (a mensagem dele já começa com
-   `[Plano] Etapa concluída pelo usuário` — nesse caso só continue).
+   etapa, **marque a etapa no `plano.json`** com `"concluida": true` (é o
+   sinal principal — o painel avança a barra sozinho, sem clique) e termine
+   o turno com a linha exata
+   `[Plano] Etapa concluída pelo agente: "<título exato da etapa>"`.
+   Sem um dos sinais, nada avança automaticamente. Nunca repita os sinais
+   quando foi o usuário quem clicou em avançar (a mensagem dele já começa
+   com `[Plano] Etapa concluída pelo usuário` — nesse caso só continue).
+   Se o painel mostrar o aviso de "turno encerrado sem o marcador", rode
+   `/dashcode` nesta sessão para recarregar esta instrução.

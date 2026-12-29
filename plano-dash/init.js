@@ -29,7 +29,7 @@ module.exports = plugin.defineWindow((ctx) => {
 
   function estado(sid) {
     if (!cache[sid]) {
-      cache[sid] = { plano: null, forms: [], permissoes: [], rascunhos: {}, erro: "", ocupado: false, autoOcupado: false };
+      cache[sid] = { plano: null, forms: [], permissoes: [], rascunhos: {}, erro: "", aviso: "", ocupado: false, autoOcupado: false };
     }
     return cache[sid];
   }
@@ -72,7 +72,8 @@ module.exports = plugin.defineWindow((ctx) => {
         const t = String(item.titulo || item.title || item.nome || item.name || "").trim();
         if (!t) continue;
         const d = String(item.detalhe || item.description || item.detail || item.descricao || "").trim();
-        etapas.push({ titulo: t, detalhe: d });
+        const concluida = item.concluida === true || item.done === true || item.concluido === true;
+        etapas.push({ titulo: t, detalhe: d, concluida: concluida });
       }
     }
     return { titulo: titulo || "Plano", etapas };
@@ -89,6 +90,24 @@ module.exports = plugin.defineWindow((ctx) => {
       }
     } catch (e) {
       st.plano = null;
+    }
+    sincronizarConcluidas(sid);
+  }
+
+  // Avanço automático via plano.json: etapas com "concluida": true_no arquivo
+  // movem a barra (só com o toggle ligado). O agente está no meio do turno,
+  // então aqui NÃO se envia prompt — ele já sabe a próxima etapa.
+  function sincronizarConcluidas(sid) {
+    if (!automatico.Get(sid)) return;
+    const plano = estado(sid).plano;
+    if (!plano) return;
+    let n = 0;
+    while (n < plano.etapas.length && plano.etapas[n].concluida) n++;
+    if (n > feitasDe(sid)) {
+      progresso.Set(sid, n);
+      estado(sid).aviso = "";
+      Toast.Info("Avanço automático", "Etapa concluída pelo agente: " + plano.etapas[n - 1].titulo);
+      changed.Fire();
     }
   }
 
@@ -146,6 +165,7 @@ module.exports = plugin.defineWindow((ctx) => {
     const proxima = etapas[feitas + 1];
     progresso.Set(sid, feitas + 1);
     estado(sid).erro = "";
+    estado(sid).aviso = "";
     changed.Fire();
 
     let texto =
@@ -283,22 +303,37 @@ module.exports = plugin.defineWindow((ctx) => {
     if (!etapas.length || feitas >= etapas.length) return;
     st.autoOcupado = true;
     try {
+      await task.delay(0.6); // deixa o host assentar o fim do turno
+      const roteada = Sessions.Routed();
+      if (roteada && roteada.id === sid && roteada.busy) return; // turno novo já começou
       await carregarPendentes(sid);
       if (st.forms.length || st.permissoes.length) return; // pausa: há escolha/permissão pendente
-      const res = await Server.RequestAsync("GET", "/api/session/" + sid + "/message");
+      // order=desc + type=assistant: sem isso a API devolve a página MAIS ANTIGA
+      const res = await Server.RequestAsync(
+        "GET",
+        "/api/session/" + sid + "/message?order=desc&limit=5&type=assistant"
+      );
       if (!res.ok) return;
       const msgs = (res.json && res.json.data) || [];
       const tituloAtual = etapas[feitas].titulo;
-      for (let i = msgs.length - 1; i >= 0; i--) {
-        const m = msgs[i];
+      let avancou = false;
+      for (const m of msgs) {
         if (!m || m.type !== "assistant" || !Array.isArray(m.content)) continue;
         const texto = m.content
           .filter((c) => c && c.type === "text")
           .map((c) => String(c.text || ""))
           .join("\n");
         const match = texto.match(/\[Plano\] Etapa concluída pelo agente:\s*"([^"]+)"/);
-        if (match && match[1].trim() === tituloAtual) avancar(sid, "automatico");
-        break; // só a última fala do assistente conta
+        if (match && match[1].trim() === tituloAtual) {
+          avancar(sid, "automatico");
+          avancou = true;
+        }
+        break; // só a fala mais recente do assistente conta
+      }
+      if (!avancou && automatico.Get(sid)) {
+        st.aviso =
+          "O agente encerrou o turno sem concluir a etapa pelo marcador. Rode /dashcode nesta sessão para ele recarregar a instrução, ou avance manualmente.";
+        changed.Fire();
       }
     } catch (e) {
     } finally {
@@ -458,7 +493,7 @@ module.exports = plugin.defineWindow((ctx) => {
       const versao =
         sid + ":" + feitas + ":" + total + ":" + progresso.Version() + ":" + manuais.Version() + ":" + automatico.Version() +
         ":" + changed.Version() + ":" + st.forms.length + ":" + st.permissoes.length +
-        ":" + JSON.stringify(st.rascunhos) + ":" + st.erro;
+        ":" + JSON.stringify(st.rascunhos) + ":" + st.erro + ":" + (st.aviso || "");
 
       return view.Memo("plano", versao, () => {
         const filhos = [];
@@ -532,9 +567,11 @@ module.exports = plugin.defineWindow((ctx) => {
                 checked: autoLigado,
                 disabled: total === 0 || feitas >= total,
                 onChange: view.Handler((ev) => {
-                  automatico.Set(sid, !!(ev && ev.checked));
+                  const ligado = !!(ev && ev.checked);
+                  automatico.Set(sid, ligado);
                   const r = Sessions.Routed();
                   estavaOcupado[sid] = !!(r && r.busy);
+                  if (ligado) sincronizarConcluidas(sid);
                   changed.Fire();
                 }),
               }),
@@ -544,9 +581,10 @@ module.exports = plugin.defineWindow((ctx) => {
                 : ui.badge({ text: "desligado", variant: "neutral" }),
             ]),
             ui.text(
-              'Quando o agente encerrar a etapa com "[Plano] Etapa concluída pelo agente", o painel avança sozinho. Pausa se houver escolha/permissão pendente.',
+              'Quando o agente marcar "concluida": true no plano.json ou encerrar a etapa com "[Plano] Etapa concluída pelo agente", o painel avança sozinho. Pausa se houver escolha/permissão pendente.',
               { size: 12, color: "text-weak" }
             ),
+            ...(st.aviso ? [ui.text(st.aviso, { size: 12, color: "status-warning" })] : []),
           ])
         );
 
