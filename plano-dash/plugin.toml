@@ -1,0 +1,19 @@
+id = "plano-dash"
+name = "Plano Dashboard"
+version = "1.0.0"
+contract = "1.22"
+entry = "init.js"
+description = "Dashboard lateral do planejamento: etapas do plano com barra de progresso, avance com um clique e responda escolhas/permissões pendentes sem sair do painel"
+
+# server-write: responder forms/permissões e avisar o agente ao concluir uma etapa
+# (POST /api/session/{id}/prompt, .../form/{id}/reply, .../permission/{id}/reply)
+capabilities = ["server-write"]
+
+[[stores]]
+name = "progresso"
+
+[[stores]]
+name = "etapas_manuais"
+
+[[stores]]
+name = "automatico"

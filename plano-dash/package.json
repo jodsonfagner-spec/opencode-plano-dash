@@ -1,0 +1,13 @@
+{
+  "name": "plano-dash",
+  "version": "1.0.0",
+  "type": "module",
+  "private": true,
+  "exports": {
+    "./gui-experimental": "./plugin.toml"
+  },
+  "files": [
+    "plugin.toml",
+    "init.js"
+  ]
+}
