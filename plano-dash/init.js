@@ -21,6 +21,7 @@ module.exports = plugin.defineWindow((ctx) => {
   const progresso = Store.SessionValue("progresso", 0);
   const manuais = Store.SessionValue("etapas_manuais", []);
   const automatico = Store.SessionValue("automatico", false);
+  const planoTitulo = Store.SessionValue("plano_titulo", "");
   const novoTitulo = ctx.CreateEditor("");
 
   // sid -> { plano: {titulo, etapas:[{titulo,detalhe}]} | null, forms: [],
@@ -91,7 +92,39 @@ module.exports = plugin.defineWindow((ctx) => {
     } catch (e) {
       st.plano = null;
     }
+    detectarTrocaDePlano(sid);
     sincronizarConcluidas(sid);
+  }
+
+  function prefixoConcluidas(plano) {
+    if (!plano || !Array.isArray(plano.etapas)) return 0;
+    let n = 0;
+    while (n < plano.etapas.length && plano.etapas[n].concluida) n++;
+    return n;
+  }
+
+  // Troca de plano (ex.: M5 concluído -> M6): o progresso é salvo por sessão,
+  // então, sem isto, o 6/6 do plano anterior vazaria para o novo. A identidade
+  // do plano é o título (com a primeira etapa como desempate quando o título é
+  // o genérico "Plano"). Ao detectar título novo, o progresso volta ao prefixo
+  // de etapas já marcadas "concluida": true no arquivo (normalmente 0).
+  function detectarTrocaDePlano(sid) {
+    const st = estado(sid);
+    if (!st.plano) return;
+    const titulo = String(st.plano.titulo || "").trim();
+    if (!titulo) return;
+    const identidade =
+      titulo === "Plano" && st.plano.etapas.length
+        ? titulo + "|" + st.plano.etapas[0].titulo
+        : titulo;
+    const anterior = String(planoTitulo.Get(sid) || "");
+    planoTitulo.Set(sid, identidade);
+    if (!anterior || anterior === identidade) return;
+    progresso.Set(sid, prefixoConcluidas(st.plano));
+    st.erro = "";
+    st.aviso = "";
+    Toast.Info("Novo plano carregado", titulo + " — progresso reiniciado.");
+    changed.Fire();
   }
 
   // Avanço automático via plano.json: etapas com "concluida": true_no arquivo
@@ -101,8 +134,7 @@ module.exports = plugin.defineWindow((ctx) => {
     if (!automatico.Get(sid)) return;
     const plano = estado(sid).plano;
     if (!plano) return;
-    let n = 0;
-    while (n < plano.etapas.length && plano.etapas[n].concluida) n++;
+    const n = prefixoConcluidas(plano);
     if (n > feitasDe(sid)) {
       progresso.Set(sid, n);
       estado(sid).aviso = "";

@@ -45,7 +45,9 @@ JSON válido, somente isto (sem comentários):
    como saber que a etapa acabou, e o avanço automático não acontece.
 4. **Mantenha os títulos estáveis** enquanto o plano estiver em andamento —
    o progresso é posicional. Se etapas mudarem no meio, edite o arquivo
-   (adicionar/remover/reordenar) e avise o usuário.
+   (adicionar/remover/reordenar) e avise o usuário. O `titulo` do plano é a
+   identidade dele: só mude o título quando for, de fato, um plano novo
+   (regra 9) — o painel usa a mudança de título para reiniciar o progresso.
 5. **Ao receber** uma mensagem começando com `[Plano] Etapa concluída`:
    continue a partir da próxima etapa indicada, sem reiniciar o plano e sem
    reescrever o arquivo inteiro.
@@ -69,3 +71,12 @@ JSON válido, somente isto (sem comentários):
    usuário`) — nesse caso só continue a próxima etapa, sem repetir sinais.
    Se o painel mostrar o aviso de "turno encerrado sem o marcador", rode
    `/dashcode` nesta sessão para recarregar esta instrução.
+9. **Novo plano / próximo marco**: quando todas as etapas do plano atual
+   concluírem e o usuário pedir para continuar (ex.: "continue", "próximo
+   passo", nomear o marco seguinte como M6), escreva um **novo**
+   `.opencode/plano.json` para esse marco, com um `titulo` **distinto** do
+   anterior (ex.: "Deckly Blood — M6 ...") e sem marcas de conclusão nas
+   etapas novas. O painel detecta o título novo e reinicia a barra sozinho —
+   você não precisa (nem deve) reaproveitar o título do plano anterior.
+   Só não troque de plano se o usuário estiver claramente continuando o
+   mesmo plano ainda incompleto.

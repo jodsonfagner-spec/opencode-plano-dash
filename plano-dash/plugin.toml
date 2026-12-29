@@ -17,3 +17,6 @@ name = "etapas_manuais"
 
 [[stores]]
 name = "automatico"
+
+[[stores]]
+name = "plano_titulo"

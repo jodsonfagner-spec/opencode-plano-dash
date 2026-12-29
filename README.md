@@ -13,6 +13,7 @@ Dashboard lateral de planejamento para o **OpenCode Desktop**: um painel na regi
 - **Escolhas do usuário no painel** — forms pendentes (`GET /api/session/{id}/form`) viram botões de opção, Sim/Não, multiselect ou campo de texto, respondidos com `POST .../form/{id}/reply`;
 - **Permissões pendentes** — *Permitir uma vez / Sempre permitir / Negar* direto no painel (`POST .../permission/{id}/reply`);
 - **Etapas manuais** como fallback: sem `plano.json`, você digita as etapas no próprio painel.
+- **Troca de plano automática**: ao gravar um novo plano com título distinto (ex.: M5 concluído → M6), o painel detecta a mudança, reinicia o progresso da sessão e mostra o novo plano — sem reaproveitar o `6/6` anterior.
 
 ## Requisitos
 
