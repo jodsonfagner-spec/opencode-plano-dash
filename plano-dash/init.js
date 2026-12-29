@@ -134,11 +134,17 @@ module.exports = plugin.defineWindow((ctx) => {
     if (!automatico.Get(sid)) return;
     const plano = estado(sid).plano;
     if (!plano) return;
-    const n = prefixoConcluidas(plano);
-    if (n > feitasDe(sid)) {
-      progresso.Set(sid, n);
+    // Avança a partir do progresso ATUAL do painel: etapas já avançadas por
+    // clique manual podem não ter "concluida" no arquivo, então contar o
+    // prefixo desde a etapa 1 travaria o avanço (ex.: etapa 1 manual,
+    // etapa 2 marcada pelo agente -> prefixo 0, mas a atual está marcada).
+    const feitasAtual = feitasDe(sid);
+    let alvo = feitasAtual;
+    while (alvo < plano.etapas.length && plano.etapas[alvo].concluida) alvo++;
+    if (alvo > feitasAtual) {
+      progresso.Set(sid, alvo);
       estado(sid).aviso = "";
-      Toast.Info("Avanço automático", "Etapa concluída pelo agente: " + plano.etapas[n - 1].titulo);
+      Toast.Info("Avanço automático", "Etapa concluída pelo agente: " + plano.etapas[alvo - 1].titulo);
       changed.Fire();
     }
   }
@@ -183,6 +189,9 @@ module.exports = plugin.defineWindow((ctx) => {
         await carregarPendentes(sid);
       } catch (e) {}
       changed.Fire();
+      // Recuperação: com o automático ligado e a sessão livre, reconfere o
+      // marcador na hora (cobre detecção perdida no fim do turno).
+      if (automatico.Get(sid)) await verificarAuto(sid);
     });
   }
 
@@ -349,20 +358,29 @@ module.exports = plugin.defineWindow((ctx) => {
     if (!etapas.length || feitas >= etapas.length) return;
     st.autoOcupado = true;
     try {
-      await task.delay(0.6); // deixa o host assentar o fim do turno
-      const roteada = Sessions.Routed();
-      if (roteada && roteada.id === sid && roteada.busy) return; // turno novo já começou
+      // task.wait espera de verdade (task.delay agenda callback, não é promise):
+      // deixa o host assentar o fim do turno; se um turno novo já assumiu, desiste.
+      for (let i = 0; i < 3; i++) {
+        await task.wait(0.7);
+        const roteada = Sessions.Routed();
+        if (!roteada || roteada.id !== sid || !roteada.busy) break;
+        if (i === 2) return;
+      }
       await carregarPendentes(sid);
       if (st.forms.length || st.permissoes.length) return; // pausa: há escolha/permissão pendente
-      // order=desc + type=assistant: sem isso a API devolve a página MAIS ANTIGA
+      // order=desc é obrigatório (sem ele, a API devolve a página MAIS ANTIGA).
+      // Sem filtro type=: filtrar pode esvaziar a página; varremos a página
+      // inteira atrás do marcador da etapa atual.
       const res = await Server.RequestAsync(
         "GET",
-        "/api/session/" + sid + "/message?order=desc&limit=5&type=assistant"
+        "/api/session/" + sid + "/message?order=desc&limit=20"
       );
       if (!res.ok) return;
       const msgs = (res.json && res.json.data) || [];
       const tituloAtual = etapas[feitas].titulo;
-      let avancou = false;
+      const tituloAnterior = feitas > 0 ? etapas[feitas - 1].titulo : null;
+      let achouAtual = false;
+      let achouAnterior = false;
       for (const m of msgs) {
         if (!m || m.type !== "assistant" || !Array.isArray(m.content)) continue;
         const texto = m.content
@@ -370,17 +388,17 @@ module.exports = plugin.defineWindow((ctx) => {
           .map((c) => String(c.text || ""))
           .join("\n");
         const match = texto.match(/\[Plano\] Etapa concluída pelo agente:\s*"([^"]+)"/);
-        if (match) {
-          const t = match[1].trim();
-          const tituloAnterior = feitas > 0 ? etapas[feitas - 1].titulo : null;
-          if (t === tituloAtual) {
-            avancar(sid, "automatico");
-            avancou = true;
-          } else if (t === tituloAnterior) {
-            avancou = true; // marcador já aplicado numa reconferência anterior
-          }
-        }
-        break; // só a fala mais recente do assistente conta
+        if (!match) continue;
+        const t = match[1].trim();
+        if (t === tituloAtual) achouAtual = true;
+        else if (t === tituloAnterior) achouAnterior = true;
+      }
+      let avancou = false;
+      if (achouAtual) {
+        avancar(sid, "automatico");
+        avancou = true;
+      } else if (achouAnterior) {
+        avancou = true; // marcador já aplicado numa reconferência anterior
       }
       if (!avancou && automatico.Get(sid)) {
         st.aviso =
@@ -400,7 +418,7 @@ module.exports = plugin.defineWindow((ctx) => {
   function agendarVerificacaoAuto(sid) {
     if (checkAutoAgendado) task.cancel(checkAutoAgendado);
     checkAutoAgendado = task.spawn(async () => {
-      await task.delay(1.2);
+      await task.wait(1.2);
       const r = Sessions.Routed();
       if (r && r.id === sid && r.busy) return;
       await verificarAuto(sid);
