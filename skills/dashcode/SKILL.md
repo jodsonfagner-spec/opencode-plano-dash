@@ -36,9 +36,13 @@ JSON válido, somente isto (sem comentários):
 2. **Escreva o arquivo** em `.opencode/plano.json` na raiz do workspace
    (crie a pasta se precisar) e confirme ao usuário em uma linha que o
    painel foi atualizado. Não cole o plano inteiro no chat de novo.
-3. **Não grave progresso no arquivo**: nada de `feitas`, `atual`, `done` ou
-   checkboxes. Quem controla o avanço é o plugin (clique do usuário em
-   "Concluir etapa e avançar"); o arquivo define só título e etapas.
+3. **Progresso é do painel, mas o registro de conclusão é seu**: não invente
+   contadores (`feitas`, `atual`, porcentagem). A ÚNICA marca de progresso
+   permitida no arquivo é `"concluida": true` na etapa que você acabou de
+   terminar (regra 8) — e ela é **obrigatória** ao concluir uma etapa.
+   Nunca deixe de atualizar o `plano.json` com a justificativa de que "o
+   progresso é controlado pelo painel": sem a sua marca, o painel não tem
+   como saber que a etapa acabou, e o avanço automático não acontece.
 4. **Mantenha os títulos estáveis** enquanto o plano estiver em andamento —
    o progresso é posicional. Se etapas mudarem no meio, edite o arquivo
    (adicionar/remover/reordenar) e avise o usuário.
@@ -51,13 +55,17 @@ JSON válido, somente isto (sem comentários):
 7. Se o usuário pedir para **recomeçar do zero**, reescreva o arquivo com as
    novas etapas e peça para ele resetar com "Voltar uma etapa"/limpar, ou
    apenas siga a nova lista.
-8. **Avanço automático** (toggle no painel): ao concluir DE VERDADE uma
-   etapa, **marque a etapa no `plano.json`** com `"concluida": true` (é o
-   sinal principal — o painel avança a barra sozinho, sem clique) e termine
-   o turno com a linha exata
-   `[Plano] Etapa concluída pelo agente: "<título exato da etapa>"`.
-   Sem um dos sinais, nada avança automaticamente. Nunca repita os sinais
-   quando foi o usuário quem clicou em avançar (a mensagem dele já começa
-   com `[Plano] Etapa concluída pelo usuário` — nesse caso só continue).
+8. **Ao concluir uma etapa — sempre, tenha você visto o toggle ou não** —
+   faça as duas coisas, nesta ordem:
+   a) edite o `plano.json` marcando `"concluida": true` **naquela etapa**
+      (o painel lê o arquivo na hora; com o avanço automático ligado, a
+      barra avança sozinha — sem clique e sem prompt extra);
+   b) termine o turno com a linha literal
+      `[Plano] Etapa concluída pelo agente: "<título idêntico ao do arquivo>"`
+      (copie o formato caractere por caractere, com aspas).
+   Não substitua por frases como "etapa concluída ✅" ou "plano concluído":
+   prosa não é sinal. Única exceção: quando foi o usuário quem clicou em
+   avançar (a mensagem dele começa com `[Plano] Etapa concluída pelo
+   usuário`) — nesse caso só continue a próxima etapa, sem repetir sinais.
    Se o painel mostrar o aviso de "turno encerrado sem o marcador", rode
    `/dashcode` nesta sessão para recarregar esta instrução.

@@ -324,9 +324,15 @@ module.exports = plugin.defineWindow((ctx) => {
           .map((c) => String(c.text || ""))
           .join("\n");
         const match = texto.match(/\[Plano\] Etapa concluída pelo agente:\s*"([^"]+)"/);
-        if (match && match[1].trim() === tituloAtual) {
-          avancar(sid, "automatico");
-          avancou = true;
+        if (match) {
+          const t = match[1].trim();
+          const tituloAnterior = feitas > 0 ? etapas[feitas - 1].titulo : null;
+          if (t === tituloAtual) {
+            avancar(sid, "automatico");
+            avancou = true;
+          } else if (t === tituloAnterior) {
+            avancou = true; // marcador já aplicado numa reconferência anterior
+          }
         }
         break; // só a fala mais recente do assistente conta
       }
@@ -342,6 +348,19 @@ module.exports = plugin.defineWindow((ctx) => {
     }
   }
 
+  // Reconferência com debounce: a flag busy do host pode assentar depois do
+  // evento; reagendar a cada evento de sessão cobre transições perdidas.
+  let checkAutoAgendado = null;
+  function agendarVerificacaoAuto(sid) {
+    if (checkAutoAgendado) task.cancel(checkAutoAgendado);
+    checkAutoAgendado = task.spawn(async () => {
+      await task.delay(1.2);
+      const r = Sessions.Routed();
+      if (r && r.id === sid && r.busy) return;
+      await verificarAuto(sid);
+    });
+  }
+
   Server.OnEvent("session.").Connect(() => {
     const atual = Sessions.Routed();
     if (!atual || !atual.id) return;
@@ -351,12 +370,9 @@ module.exports = plugin.defineWindow((ctx) => {
       estavaOcupado[sid] = true;
       return;
     }
-    if (estavaOcupado[sid]) {
-      estavaOcupado[sid] = false;
-      task.spawn(async () => {
-        await verificarAuto(sid);
-      });
-    }
+    const transicao = estavaOcupado[sid];
+    estavaOcupado[sid] = false;
+    if (transicao || automatico.Get(sid)) agendarVerificacaoAuto(sid);
   });
 
   Sessions.RoutedChanged.Connect((s) => {
