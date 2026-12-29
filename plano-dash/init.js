@@ -172,6 +172,20 @@ module.exports = plugin.defineWindow((ctx) => {
     });
   }
 
+  // Botão Atualizar: relê o plano.json (com detecção de troca de plano e sync
+  // de "concluida": true) e as pendências na hora, sem depender de
+  // FileChanged ou de eventos da sessão.
+  function atualizar(sid) {
+    if (!sid) return;
+    task.spawn(async () => {
+      try {
+        await carregarPlano(sid);
+        await carregarPendentes(sid);
+      } catch (e) {}
+      changed.Fire();
+    });
+  }
+
   function carregarPendentesLeve(sid) {
     if (!sid) return;
     const st = estado(sid);
@@ -603,6 +617,11 @@ module.exports = plugin.defineWindow((ctx) => {
               size: "small",
               disabled: feitas <= 0,
               onPress: view.Handler(() => voltar(sid)),
+            }),
+            ui.button({
+              text: "Atualizar",
+              size: "small",
+              onPress: view.Handler(() => atualizar(sid)),
             }),
           ])
         );
